@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
+    <title>HỆ THỐNG QUẢN TRỊ TỔNG</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        :root { --bg: #0a0a12; --card: #12121f; --cyan: #00f2ff; --red: #ff3e3e; --green: #00ff88; --gold: #ffcc00; }
+        body { background: var(--bg); color: #fff; font-family: 'Segoe UI', sans-serif; margin: 0; padding: 10px; font-size: 14px; }
+        .box { background: var(--card); padding: 15px; border-radius: 12px; border: 1px solid #222; margin-bottom: 15px; }
+        h3 { color: var(--cyan); margin: 0 0 10px 0; font-size: 16px; text-transform: uppercase; border-left: 4px solid var(--cyan); padding-left: 8px; }
+        
+        /* Menu Tab */
+        .tabs { display: flex; gap: 5px; margin-bottom: 10px; overflow-x: auto; }
+        .tab { padding: 10px 15px; background: #1a1a2e; border-radius: 8px; cursor: pointer; white-space: nowrap; font-size: 12px; border: 1px solid #333; }
+        .tab.active { background: var(--cyan); color: #000; font-weight: bold; border-color: var(--cyan); }
+
+        input, select, textarea { width: 100%; padding: 12px; margin: 8px 0; border-radius: 8px; border: 1px solid #333; background: #000; color: #fff; box-sizing: border-box; font-size: 14px; }
+        button { border: none; padding: 12px; border-radius: 8px; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        .btn-main { background: var(--cyan); color: #000; width: 100%; }
+        .btn-deny { background: var(--red); color: #fff; }
+        .btn-approve { background: var(--green); color: #000; }
+
+        /* Bảng & List */
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
+        th, td { padding: 10px; border-bottom: 1px solid #222; text-align: left; }
+        .log-item { padding: 8px; border-bottom: 1px solid #222; font-size: 11px; line-height: 1.4; }
+        .tag { padding: 2px 5px; border-radius: 4px; font-size: 9px; font-weight: bold; }
+        .tag-s1 { background: var(--cyan); color: #000; }
+        .tag-s2 { background: var(--gold); color: #000; }
+    </style>
+</head>
+<body>
+
+    <div class="tabs">
+        <div class="tab active" onclick="sw(1)">DUYỆT NẠP</div>
+        <div id="notif-buy" class="tab" onclick="sw(2)">LỊCH SỬ MUA</div>
+        <div class="tab" onclick="sw(3)">KHO KEY</div>
+        <div class="tab" onclick="sw(4)">THÀNH VIÊN</div>
+    </div>
+
+    <div id="p1" class="box">
+        <h3>💰 Duyệt nạp tiền</h3>
+        <div id="list-nap">Đang tải yêu cầu...</div>
+    </div>
+
+    <div id="p2" class="box" style="display:none;">
+        <h3>🔔 Khách vừa mua Key</h3>
+        <div id="list-mua" style="max-height: 400px; overflow-y: auto;"></div>
+    </div>
+
+    <div id="p3" class="box" style="display:none;">
+        <h3>🔑 Nhập kho Key</h3>
+        <select id="sel-s"><option value="shop1">SHOP 1</option><option value="shop2">SHOP 2</option></select>
+        <select id="sel-g"><option value="ngay">Ngày</option><option value="tuan">Tuần</option><option value="thang">Tháng</option><option value="nam">Năm</option></select>
+        <textarea id="k-in" rows="4" placeholder="Dán key..."></textarea>
+        <button class="btn-main" onclick="addK()">NHẬP KHO</button>
+        <div id="k-stat" style="margin-top:10px; font-size:12px;"></div>
+        <button onclick="delK()" style="background:none; color:var(--red); font-size:11px; margin-top:15px; width:100%">❌ XÓA TRẮNG GÓI NÀY</button>
+    </div>
+
+    <div id="p4" class="box" style="display:none;">
+        <h3>👤 Quản lý thành viên</h3>
+        <select id="sel-u-s"><option value="users_shop1">QUẢN LÝ SHOP 1</option><option value="users_shop2">QUẢN LÝ SHOP 2</option></select>
+        <input type="text" id="target-u" placeholder="Tên tài khoản khách...">
+        <div style="display:flex; gap:5px;">
+            <input type="number" id="target-amt" placeholder="Số dư mới...">
+            <input type="text" id="target-p" placeholder="Mật khẩu mới...">
+        </div>
+        <button class="btn-main" onclick="updateU()">CẬP NHẬT / TẠO MỚI</button>
+        <button onclick="delU()" style="background:var(--red); color:#fff; margin-top:10px; width:100%">🗑️ XÓA VĨNH VIỄN TÀI KHOẢN</button>
+    </div>
+
+<script>
+    const config = { apiKey: "AIzaSyBk6R1TDZeAxh37JQLgL_6Wl0v8m8Sg0", databaseURL: "https://shopctv-61f96-default-rtdb.asia-southeast1.firebasedatabase.app/" };
+    firebase.initializeApp(config);
+    const db = firebase.database();
+
+    function sw(n) {
+        for(let i=1;i<=4;i++) document.getElementById('p'+i).style.display = (i==n?'block':'none');
+        document.querySelectorAll('.tab').forEach((t,idx) => t.className = (idx+1==n?'tab active':'tab'));
+    }
+
+    // --- LOGIC 1: DUYỆT NẠP ---
+    db.ref('bank_requests').on('value', s => {
+        const div = document.getElementById('list-nap'); div.innerHTML = "";
+        s.forEach(c => {
+            const d = c.val();
+            if(d.status === 'Pending') {
+                div.innerHTML += `<div class="log-item" style="display:flex; justify-content:space-between; align-items:center;">
+                    <div><b>${d.user}</b> (${d.shop})<br><span style="color:var(--gold)">${Number(d.amount).toLocaleString()}đ</span></div>
+                    <div>
+                        <button class="btn-approve" onclick="appr('${d.id}','${d.user}',${d.amount},'${d.shop}')">Duyệt</button>
+                        <button class="btn-deny" onclick="rejt('${d.id}','${d.user}','${d.shop}')">X</button>
+                    </div>
+                </div>`;
+            }
+        });
+        if(div.innerHTML === "") div.innerHTML = "<small style='color:#555'>Không có yêu cầu nạp tiền nào.</small>";
+    });
+
+    function appr(rid, u, a, s) {
+        db.ref(`${s}/${u}/balance`).transaction(cur => (cur||0)+Number(a), (err, comm) => {
+            if(comm) { db.ref(`bank_requests/${rid}`).update({status:'Success'}); db.ref(`history_pay/${u}/${rid}`).update({status:'Success'}); }
+        });
+    }
+    function rejt(rid, u, s) { db.ref(`bank_requests/${rid}`).update({status:'Fail'}); db.ref(`history_pay/${u}/${rid}`).update({status:'Fail'}); }
+
+    // --- LOGIC 2: BÁO CÁO MUA HÀNG ---
+    db.ref('history_keys').on('value', s => {
+        const div = document.getElementById('list-mua'); div.innerHTML = "";
+        let allLogs = [];
+        s.forEach(userNode => {
+            userNode.forEach(log => {
+                let data = log.val(); data.uname = userNode.key;
+                allLogs.push(data);
+            });
+        });
+        allLogs.sort((a,b) => b.time > a.time ? 1 : -1);
+        allLogs.slice(0, 30).forEach(l => {
+            const tag = l.shop === 'users_shop2' ? '<span class="tag tag-s2">SHOP 2</span>' : '<span class="tag tag-s1">SHOP 1</span>';
+            div.innerHTML += `<div class="log-item">${tag} <b>${l.uname}</b> mua <b>${l.key}</b> <br><small style="color:#666">${l.time}</small></div>`;
+        });
+    });
+
+    // --- LOGIC 3: QUẢN LÝ KEY ---
+    function loadK() {
+        const s = document.getElementById('sel-s').value;
+        db.ref('keys/'+s).on('value', snap => {
+            const d = snap.val() || {}; const c = (p) => d[p] ? Object.keys(d[p]).length : 0;
+            document.getElementById('k-stat').innerHTML = `ĐANG XEM: ${s.toUpperCase()}<br>Ngày: ${c('ngay')} | Tuần: ${c('tuan')} | Tháng: ${c('thang')} | Năm: ${c('nam')}`;
+        });
+    }
+    loadK();
+    async function addK() {
+        const s = document.getElementById('sel-s').value; const p = document.getElementById('sel-g').value;
+        const raw = document.getElementById('k-in').value; if(!raw.trim()) return;
+        let ins = [...new Set(raw.split('\n').map(k=>k.trim()).filter(k=>k!==""))];
+        const snap = await db.ref(`keys/${s}/${p}`).once('value');
+        const exist = snap.val() ? Object.values(snap.val()) : [];
+        let toAdd = ins.filter(k => !exist.includes(k));
+        if(toAdd.length > 0) {
+            const up = {}; toAdd.forEach(k => { const id = db.ref(`keys/${s}/${p}`).push().key; up[id] = k; });
+            await db.ref(`keys/${s}/${p}`).update(up);
+            alert("Đã nhập thêm " + toAdd.length + " key!");
+            document.getElementById('k-in').value = "";
+        } else alert("Key bị trùng!");
+    }
+    function delK() {
+        const s = document.getElementById('sel-s').value; const p = document.getElementById('sel-g').value;
+        if(confirm("Xóa trắng gói này?")) db.ref(`keys/${s}/${p}`).remove();
+    }
+
+    // --- LOGIC 4: QUẢN LÝ THÀNH VIÊN (Xóa/Sửa) ---
+    function updateU() {
+        const s = document.getElementById('sel-u-s').value;
+        const u = document.getElementById('target-u').value.trim().toLowerCase();
+        const p = document.getElementById('target-p').value.trim();
+        const a = document.getElementById('target-amt').value;
+        if(!u) return alert("Nhập tên tài khoản!");
+        let data = {};
+        if(p) data.password = p;
+        if(a !== "") data.balance = Number(a);
+        db.ref(s+'/'+u).update(data).then(() => alert("Đã cập nhật thành công!"));
+    }
+
+    function delU() {
+        const s = document.getElementById('sel-u-s').value;
+        const u = document.getElementById('target-u').value.trim().toLowerCase();
+        if(!u) return alert("Nhập tên tài khoản cần xóa!");
+        if(confirm(`CẢNH BÁO: Xóa vĩnh viễn tài khoản ${u} khỏi ${s}?`)) {
+            db.ref(s+'/'+u).remove().then(() => alert("Đã xóa xong!"));
+        }
+    }
+</script>
+</body>
+</html>
